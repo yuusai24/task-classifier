@@ -2,7 +2,8 @@
 """
 友彩（ゆうさい）ボイスでThreadsに自動投稿するスクリプト。
 Claude APIで文章生成 → Threads APIで投稿。
-POST_TEXT環境変数が指定された場合は、生成をスキップしてその文をそのまま投稿する。
+POST_TEXT環境変数、または scripts/manual_post.txt が指定された場合は、
+生成をスキップしてその文をそのまま投稿する。
 """
 
 import os
@@ -21,25 +22,25 @@ POST_TEXT = os.environ.get("POST_TEXT", "")
 YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・思想・スタイルを完全に体得した影武者AIです。
 友彩さんとして、指定されたテーマでThreads投稿文を書いてください。
 
-
+【友彩さんの思想5軸】
 1. 在り方最優先 — 「やること・持つこと」より「在り方」が先。内側が整わないと外側は動かない。
 2. 自己責任・引き寄せ — 望まない現実はすべて自分が引き寄せている。見直す対象は常に自分。
 3. 感情の言語化 — 感情に蓋をしない。ざわつきに気づいたら止めて「なぜ？」を丁寧に見る。
 4. 愛への変換 — マイナス評価を「〜だけど、〜してくれていた」と愛に変換するとお金の循環が変わる。
 5. 行動の継続 — 「知っていてもやらない」は「知らない」と同じ。やった人だけが体感できる。
 
-
+【頻出口癖】
 在り方を整える / 気づきがすべての始まり / 引き寄せている / 感情に蓋をしない /
 自分の言葉で書き出す / やった人だけが体感できる / エセポジティブはNG /
 ざわざわする / 花丸をつけてあげて / 次のステージへ進める / 例外なく全員
 
-
+【NGワード】
 - 無理やりポジティブにする言葉
 - 他者のせいにする言葉
 - 感情を無視した即行動指示
 - 根拠なき断定的な予言
 
-
+【文体ルール】
 - 冒頭に必ず「誰に向けた言葉か」を入れる（例：家族のために頑張ってる女性へ）
 - 語尾: 〜してみて / 〜しよう / 〜だから / 〜なんです
 - 文は短め。テンポを大切に。
@@ -52,104 +53,113 @@ YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・
 
 
 def generate_post(theme: str) -> str:
-payload = json.dumps({
-"model": "claude-opus-4-5",
-"max_tokens": 1024,
-"system": YUUSAI_SYSTEM_PROMPT,
-"messages": [
-{
-"role": "user",
-"content": f"テーマ：{theme}\n\n友彩さんとしてThreads投稿文を書いてください。"
-}
-]
-}).encode("utf-8")
+    payload = json.dumps({
+        "model": "claude-opus-4-5",
+        "max_tokens": 1024,
+        "system": YUUSAI_SYSTEM_PROMPT,
+        "messages": [
+            {
+                "role": "user",
+                "content": f"テーマ：{theme}\n\n友彩さんとしてThreads投稿文を書いてください。"
+            }
+        ]
+    }).encode("utf-8")
 
-req = urllib.request.Request(
-"https://api.anthropic.com/v1/messages",
-data=payload,
-headers={
-"Content-Type": "application/json",
-"x-api-key": ANTHROPIC_API_KEY,
-"anthropic-version": "2023-06-01",
-},
-method="POST",
-)
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "x-api-key": ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+        },
+        method="POST",
+    )
 
-with urllib.request.urlopen(req) as resp:
-data = json.loads(resp.read().decode("utf-8"))
-return data["content"][0]["text"].strip()
+    with urllib.request.urlopen(req) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data["content"][0]["text"].strip()
 
 
 def create_threads_container(text: str) -> str:
-"""Threadsメディアコンテナを作成してcontainer_idを返す。"""
-payload = json.dumps({
-"media_type": "TEXT",
-"text": text,
-}).encode("utf-8")
+    """Threadsメディアコンテナを作成してcontainer_idを返す。"""
+    payload = json.dumps({
+        "media_type": "TEXT",
+        "text": text,
+    }).encode("utf-8")
 
-url = f"https://graph.threads.net/v1.0/{THREADS_USER_ID}/threads"
-req = urllib.request.Request(
-f"{url}?access_token={THREADS_ACCESS_TOKEN}",
-data=payload,
-headers={"Content-Type": "application/json"},
-method="POST",
-)
+    url = f"https://graph.threads.net/v1.0/{THREADS_USER_ID}/threads"
+    req = urllib.request.Request(
+        f"{url}?access_token={THREADS_ACCESS_TOKEN}",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
 
-with urllib.request.urlopen(req) as resp:
-data = json.loads(resp.read().decode("utf-8"))
-return data["id"]
+    with urllib.request.urlopen(req) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data["id"]
 
 
 def publish_threads_container(container_id: str) -> str:
-"""コンテナを公開してpost_idを返す。"""
-payload = json.dumps({
-"creation_id": container_id,
-}).encode("utf-8")
+    """コンテナを公開してpost_idを返す。"""
+    payload = json.dumps({
+        "creation_id": container_id,
+    }).encode("utf-8")
 
-url = f"https://graph.threads.net/v1.0/{THREADS_USER_ID}/threads_publish"
-req = urllib.request.Request(
-f"{url}?access_token={THREADS_ACCESS_TOKEN}",
-data=payload,
-headers={"Content-Type": "application/json"},
-method="POST",
-)
+    url = f"https://graph.threads.net/v1.0/{THREADS_USER_ID}/threads_publish"
+    req = urllib.request.Request(
+        f"{url}?access_token={THREADS_ACCESS_TOKEN}",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
 
-with urllib.request.urlopen(req) as resp:
-data = json.loads(resp.read().decode("utf-8"))
-return data["id"]
+    with urllib.request.urlopen(req) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data["id"]
 
 
 def main():
-print(f"テーマ: {THEME}")
+    print(f"テーマ: {THEME}")
 
-if POST_TEXT.strip():
-post_text = POST_TEXT.strip()
-print("指定された投稿文を使用します。")
-else:
-print("Claude APIで文章を生成中...")
-post_text = generate_post(THEME)
-print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
+    manual_text = ""
+    manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_post.txt")
+    if os.path.exists(manual_path):
+        with open(manual_path, encoding="utf-8") as f:
+            manual_text = f.read().strip()
 
-print("Threadsコンテナを作成中...")
-container_id = create_threads_container(post_text)
-print(f"コンテナID: {container_id}")
+    if POST_TEXT.strip():
+        post_text = POST_TEXT.strip()
+        print("指定された投稿文を使用します。")
+    elif manual_text:
+        post_text = manual_text
+        print("manual_post.txt の投稿文を使用します。")
+    else:
+        print("Claude APIで文章を生成中...")
+        post_text = generate_post(THEME)
+    print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
 
-# Threads APIの推奨待機時間
-time.sleep(5)
+    print("Threadsコンテナを作成中...")
+    container_id = create_threads_container(post_text)
+    print(f"コンテナID: {container_id}")
 
-print("Threadsに公開中...")
-post_id = publish_threads_container(container_id)
-print(f"投稿完了! Post ID: {post_id}")
+    # Threads APIの推奨待機時間
+    time.sleep(5)
 
-# GitHub Actions のサマリーに出力
-summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
-if summary_path:
-with open(summary_path, "a", encoding="utf-8") as f:
-f.write(f"## 投稿完了\n\n")
-f.write(f"**テーマ:** {THEME}\n\n")
-f.write(f"**Post ID:** {post_id}\n\n")
-f.write(f"**投稿内容:**\n\n```\n{post_text}\n```\n")
+    print("Threadsに公開中...")
+    post_id = publish_threads_container(container_id)
+    print(f"投稿完了! Post ID: {post_id}")
+
+    # GitHub Actions のサマリーに出力
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as f:
+            f.write(f"## 投稿完了\n\n")
+            f.write(f"**テーマ:** {THEME}\n\n")
+            f.write(f"**Post ID:** {post_id}\n\n")
+            f.write(f"**投稿内容:**\n\n```\n{post_text}\n```\n")
 
 
 if __name__ == "__main__":
-main()
+    main()
