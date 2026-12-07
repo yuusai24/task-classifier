@@ -130,12 +130,12 @@ def main():
         with open(manual_path, encoding="utf-8") as f:
             manual_text = f.read().strip()
 
-    # 予約キュー: JSTの現在時刻が投稿枠（8/12/18/21時）で、
+    # 予約キュー: JSTの現在時刻が投稿枠（8/12/15/18/21時）で、
     # 対応する queue/YYYY-MM-DD-HH00.txt があればその文を使う
     queue_text = ""
     queue_rel = ""
     jst_now = datetime.now(timezone(timedelta(hours=9)))
-    if jst_now.hour in (8, 12, 18, 21):
+    if jst_now.hour in (8, 12, 15, 18, 21):
         queue_name = f"{jst_now.strftime('%Y-%m-%d')}-{jst_now.hour:02d}00.txt"
         queue_path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
