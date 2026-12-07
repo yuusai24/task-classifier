@@ -12,6 +12,7 @@ import time
 import json
 import urllib.request
 import urllib.error
+from datetime import datetime, timezone, timedelta
 
 ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
 THREADS_USER_ID = os.environ["THREADS_USER_ID"]
@@ -129,9 +130,28 @@ def main():
         with open(manual_path, encoding="utf-8") as f:
             manual_text = f.read().strip()
 
+    # 予約キュー: JSTの現在時刻が投稿枠（8/12/18/21時）で、
+    # 対応する queue/YYYY-MM-DD-HH00.txt があればその文を使う
+    queue_text = ""
+    queue_rel = ""
+    jst_now = datetime.now(timezone(timedelta(hours=9)))
+    if jst_now.hour in (8, 12, 18, 21):
+        queue_name = f"{jst_now.strftime('%Y-%m-%d')}-{jst_now.hour:02d}00.txt"
+        queue_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "queue", queue_name)
+        if os.path.exists(queue_path):
+            with open(queue_path, encoding="utf-8") as f:
+                queue_text = f.read().strip()
+            if queue_text:
+                queue_rel = f"queue/{queue_name}"
+
     if POST_TEXT.strip():
         post_text = POST_TEXT.strip()
         print("指定された投稿文を使用します。")
+    elif queue_text:
+        post_text = queue_text
+        print(f"予約キュー {queue_rel} の投稿文を使用します。")
     elif manual_text:
         post_text = manual_text
         print("manual_post.txt の投稿文を使用します。")
@@ -150,6 +170,12 @@ def main():
     print("Threadsに公開中...")
     post_id = publish_threads_container(container_id)
     print(f"投稿完了! Post ID: {post_id}")
+
+    # 予約キューを使った場合は、使用済みファイル名をワークフローに伝える
+    if queue_rel:
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "used_queue_file.txt"), "w", encoding="utf-8") as f:
+            f.write(queue_rel)
 
     # GitHub Actions のサマリーに出力
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
