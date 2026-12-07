@@ -7,10 +7,10 @@ on:
         description: "投稿テーマ（例: お金と感情の関係、在り方を整えるとは）"
         required: true
         default: "在り方とお金の循環"
-        post_text:
-  description: "投稿文を直接指定（入力した場合はAI生成をスキップ）"
-  required: false
-  default: ""
+      post_text:
+        description: "投稿文を直接指定（入力した場合はAI生成をスキップしてその文を投稿）"
+        required: false
+        default: ""
   schedule:
     # 毎朝8時（JST = UTC+9）に自動投稿
     - cron: "0 23 * * *"
@@ -42,7 +42,6 @@ jobs:
               "気づきが変化の始まり"
               "やった人だけが体感できること"
               "自分の言葉で書き出すとはどういうことか"
-              POST_TEXT: ${{ github.event.inputs.post_text }}
             )
             DAY=$(date +%u)  # 1(月)〜7(日)
             INDEX=$(( (DAY - 1) % ${#THEMES[@]} ))
@@ -55,4 +54,5 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THEME: ${{ steps.set-theme.outputs.theme }}
+          POST_TEXT: ${{ github.event.inputs.post_text }}
         run: python scripts/generate_and_post.py
