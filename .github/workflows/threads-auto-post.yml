@@ -12,9 +12,10 @@ on:
         required: false
         default: ""
   schedule:
-    # JST 08:00 / 12:00 / 18:00 / 21:00 に自動投稿（UTC表記）
+    # JST 08:00 / 12:00 / 15:00 / 18:00 / 21:00 に自動投稿（UTC表記）
     - cron: "0 23 * * *"
     - cron: "0 3 * * *"
+    - cron: "0 6 * * *"
     - cron: "0 9 * * *"
     - cron: "0 12 * * *"
 
