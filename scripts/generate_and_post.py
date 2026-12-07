@@ -135,16 +135,20 @@ def main():
     queue_text = ""
     queue_rel = ""
     jst_now = datetime.now(timezone(timedelta(hours=9)))
-    if jst_now.hour in (8, 12, 15, 18, 21):
-        queue_name = f"{jst_now.strftime('%Y-%m-%d')}-{jst_now.hour:02d}00.txt"
-        queue_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "queue", queue_name)
+    # 実行が遅れた場合に備え、今日の枠のうち「過ぎた直近の枠」のファイルを探す
+    queue_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "queue")
+    for slot_hour in (21, 18, 15, 12, 8):
+        if jst_now.hour < slot_hour:
+            continue
+        queue_name = f"{jst_now.strftime('%Y-%m-%d')}-{slot_hour:02d}00.txt"
+        queue_path = os.path.join(queue_dir, queue_name)
         if os.path.exists(queue_path):
             with open(queue_path, encoding="utf-8") as f:
                 queue_text = f.read().strip()
             if queue_text:
                 queue_rel = f"queue/{queue_name}"
+                break
 
     if POST_TEXT.strip():
         post_text = POST_TEXT.strip()
