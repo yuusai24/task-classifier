@@ -2,6 +2,8 @@
 """
 友彩（ゆうさい）ボイスでThreadsに自動投稿するスクリプト。
 Claude APIで文章生成 → Threads APIで投稿。
+POST_TEXT環境変数、または scripts/manual_post.txt が指定された場合は、
+生成をスキップしてその文をそのまま投稿する。
 """
 
 import os
@@ -10,11 +12,13 @@ import time
 import json
 import urllib.request
 import urllib.error
+from datetime import datetime, timezone, timedelta
 
 ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
 THREADS_USER_ID = os.environ["THREADS_USER_ID"]
 THREADS_ACCESS_TOKEN = os.environ["THREADS_ACCESS_TOKEN"]
 THEME = os.environ.get("THEME", "在り方とお金の循環")
+POST_TEXT = os.environ.get("POST_TEXT", "")
 
 YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・思想・スタイルを完全に体得した影武者AIです。
 友彩さんとして、指定されたテーマでThreads投稿文を書いてください。
@@ -38,19 +42,20 @@ YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・
 - 根拠なき断定的な予言
 
 【文体ルール】
+- 冒頭に必ず「誰に向けた言葉か」を入れる（例：家族のために頑張ってる女性へ）
 - 語尾: 〜してみて / 〜しよう / 〜だから / 〜なんです
 - 文は短め。テンポを大切に。
 - 感情の動きを体感で表現（「ざわざわする」「ズーンとくる」「ふわっと軽くなる」）
 - 共感 → 気づき → 行動の構成
 - 500文字以内
 - 改行を効果的に使う
-- ハッシュタグは末尾に2〜4個
+- ハッシュタグは付けない
 - 絵文字は1〜3個まで"""
 
 
 def generate_post(theme: str) -> str:
     payload = json.dumps({
-        "model": "claude-opus-4-7",
+        "model": "claude-opus-4-5",
         "max_tokens": 1024,
         "system": YUUSAI_SYSTEM_PROMPT,
         "messages": [
@@ -119,9 +124,45 @@ def publish_threads_container(container_id: str) -> str:
 def main():
     print(f"テーマ: {THEME}")
 
-    print("Claude APIで文章を生成中...")
-    post_text = generate_post(THEME)
-    print(f"\n--- 生成された投稿文 ---\n{post_text}\n------------------------\n")
+    manual_text = ""
+    manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_post.txt")
+    if os.path.exists(manual_path):
+        with open(manual_path, encoding="utf-8") as f:
+            manual_text = f.read().strip()
+
+    # 予約キュー: JSTの現在時刻が投稿枠（8/12/15/18/21時）で、
+    # 対応する queue/YYYY-MM-DD-HH00.txt があればその文を使う
+    queue_text = ""
+    queue_rel = ""
+    jst_now = datetime.now(timezone(timedelta(hours=9)))
+    # 実行が遅れた場合に備え、今日の枠のうち「過ぎた直近の枠」のファイルを探す
+    queue_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "queue")
+    for slot_hour in (21, 18, 15, 12, 8):
+        if jst_now.hour < slot_hour:
+            continue
+        queue_name = f"{jst_now.strftime('%Y-%m-%d')}-{slot_hour:02d}00.txt"
+        queue_path = os.path.join(queue_dir, queue_name)
+        if os.path.exists(queue_path):
+            with open(queue_path, encoding="utf-8") as f:
+                queue_text = f.read().strip()
+            if queue_text:
+                queue_rel = f"queue/{queue_name}"
+                break
+
+    if POST_TEXT.strip():
+        post_text = POST_TEXT.strip()
+        print("指定された投稿文を使用します。")
+    elif queue_text:
+        post_text = queue_text
+        print(f"予約キュー {queue_rel} の投稿文を使用します。")
+    elif manual_text:
+        post_text = manual_text
+        print("manual_post.txt の投稿文を使用します。")
+    else:
+        print("Claude APIで文章を生成中...")
+        post_text = generate_post(THEME)
+    print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
 
     print("Threadsコンテナを作成中...")
     container_id = create_threads_container(post_text)
@@ -133,6 +174,12 @@ def main():
     print("Threadsに公開中...")
     post_id = publish_threads_container(container_id)
     print(f"投稿完了! Post ID: {post_id}")
+
+    # 予約キューを使った場合は、使用済みファイル名をワークフローに伝える
+    if queue_rel:
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "used_queue_file.txt"), "w", encoding="utf-8") as f:
+            f.write(queue_rel)
 
     # GitHub Actions のサマリーに出力
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
