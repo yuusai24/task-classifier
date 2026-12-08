@@ -7,9 +7,20 @@ on:
         description: "投稿テーマ（例: お金と感情の関係、在り方を整えるとは）"
         required: true
         default: "在り方とお金の循環"
+      post_text:
+        description: "投稿文を直接指定（入力した場合はAI生成をスキップしてその文を投稿）"
+        required: false
+        default: ""
   schedule:
-    # 毎朝8時（JST = UTC+9）に自動投稿
+    # JST 08:00 / 12:00 / 15:00 / 18:00 / 21:00 に自動投稿（UTC表記）
     - cron: "0 23 * * *"
+    - cron: "0 3 * * *"
+    - cron: "0 6 * * *"
+    - cron: "0 9 * * *"
+    - cron: "0 12 * * *"
+
+permissions:
+  contents: write
 
 jobs:
   post-to-threads:
@@ -50,4 +61,17 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THEME: ${{ steps.set-theme.outputs.theme }}
+          POST_TEXT: ${{ github.event.inputs.post_text }}
         run: python scripts/generate_and_post.py
+
+      - name: 使用済み予約ファイルの削除を反映
+        if: success()
+        run: |
+          if [ -f used_queue_file.txt ]; then
+            USED=$(cat used_queue_file.txt)
+            git config user.name "github-actions"
+            git config user.email "github-actions@github.com"
+            git rm --quiet "$USED"
+            git commit -m "予約投稿済みファイルを削除: $USED"
+            git push
+          fi
