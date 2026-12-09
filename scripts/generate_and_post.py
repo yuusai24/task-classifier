@@ -160,8 +160,33 @@ def main():
         post_text = manual_text
         print("manual_post.txt の投稿文を使用します。")
     else:
-        print("Claude APIで文章を生成中...")
-        post_text = generate_post(THEME)
+        # 生成にフォールバックする場合は、同じテーマが続かないよう
+        # 「日 × 枠」でテーマをローテーションする
+        THEME_POOL = [
+            "在り方とお金の循環",
+            "感情に蓋をしないということ",
+            "引き寄せの本質",
+            "愛とお金の関係",
+            "気づきが変化の始まり",
+            "やった人だけが体感できること",
+            "自分の言葉で書き出すとはどういうことか",
+            "守護霊さまからのサインの受け取り方",
+            "比べるクセを手放す",
+            "受け取る許可を自分に出す",
+            "お金への罪悪感を手放す",
+            "願いが叶う人の共通点",
+            "モヤモヤは次のステージの入口",
+            "自分に花丸をつける習慣",
+        ]
+        slot_hours = (8, 12, 15, 18, 21)
+        past_slots = [h for h in slot_hours if jst_now.hour >= h]
+        slot_hour = past_slots[-1] if past_slots else 21
+        slot_index = slot_hours.index(slot_hour)
+        gen_theme = THEME_POOL[
+            (jst_now.timetuple().tm_yday * len(slot_hours) + slot_index) % len(THEME_POOL)
+        ]
+        print(f"Claude APIで文章を生成中...（生成テーマ: {gen_theme}）")
+        post_text = generate_post(gen_theme)
     print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
 
     print("Threadsコンテナを作成中...")
