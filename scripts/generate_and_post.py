@@ -53,7 +53,48 @@ YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・
 - 絵文字は1〜3個まで"""
 
 
-def generate_post(theme: str) -> str:
+def fetch_recent_post_openings(limit: int = 10) -> list:
+    """直近の投稿の冒頭を取得する（同じような投稿が続かないようにするため）。
+    失敗しても投稿自体は止めない。"""
+    try:
+        url = (
+            f"https://graph.threads.net/v1.0/{THREADS_USER_ID}/threads"
+            f"?fields=text,timestamp&limit={limit}&access_token={THREADS_ACCESS_TOKEN}"
+        )
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        openings = []
+        for post in data.get("data", []):
+            text = (post.get("text") or "").strip()
+            if text:
+                openings.append(text.splitlines()[0][:60])
+        return openings
+    except Exception as e:
+        print(f"直近投稿の取得に失敗（生成は続行）: {e}")
+        return []
+
+
+def generate_post(theme: str, slot_index: int = 0) -> str:
+    # 枠ごとに投稿の型を変えて、切り口が重ならないようにする
+    FORMATS = [
+        "問いかけ型（読者に1つ質問して終わる）",
+        "断言型（短く言い切る一文から始める）",
+        "具体アクション型（今日できる小さな行動を1つ提案する）",
+        "守護霊メッセージ型（守護霊さまの視点から伝える）",
+        "気づきの共有型（最近気づいたことを自分の言葉で語る）",
+    ]
+    post_format = FORMATS[slot_index % len(FORMATS)]
+
+    recent = fetch_recent_post_openings()
+    avoid_block = ""
+    if recent:
+        avoid_block = (
+            "\n\n【直近の投稿（冒頭）】\n"
+            + "\n".join(f"- {o}" for o in recent)
+            + "\n\n上の投稿と、冒頭の言い回し・切り口・テーマが被らないように書いてください。"
+            "特に「モヤモヤ」「ざわざわ」から始める書き方は、直近で使われていたら使わないでください。"
+        )
+
     payload = json.dumps({
         "model": "claude-opus-4-5",
         "max_tokens": 1024,
@@ -61,7 +102,11 @@ def generate_post(theme: str) -> str:
         "messages": [
             {
                 "role": "user",
-                "content": f"テーマ：{theme}\n\n友彩さんとしてThreads投稿文を書いてください。"
+                "content": (
+                    f"テーマ：{theme}\n投稿の型：{post_format}\n\n"
+                    "友彩さんとしてThreads投稿文を書いてください。"
+                    + avoid_block
+                )
             }
         ]
     }).encode("utf-8")
@@ -186,7 +231,7 @@ def main():
             (jst_now.timetuple().tm_yday * len(slot_hours) + slot_index) % len(THEME_POOL)
         ]
         print(f"Claude APIで文章を生成中...（生成テーマ: {gen_theme}）")
-        post_text = generate_post(gen_theme)
+        post_text = generate_post(gen_theme, slot_index=slot_index)
     print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
 
     print("Threadsコンテナを作成中...")
