@@ -52,7 +52,8 @@ YUUSAI_SYSTEM_PROMPT = """あなたは友彩（ゆうさい）さんの言葉・
 - 500文字以内
 - 改行を効果的に使う
 - ハッシュタグは付けない
-- 絵文字は1〜3個まで"""
+- 絵文字は1〜3個まで
+- 「あんた」は使わない。二人称は「あなた」"""
 
 
 def fetch_recent_post_openings(limit: int = 10) -> list:
@@ -251,6 +252,7 @@ def generate_drafts_from_transcript(title: str, transcript: str) -> list:
         "- 関西弁混じりの毒舌トーン（友彩さん本人の話し方）\n"
         "- 5本の型を変える（断言／問いかけ／実話／具体アクション／言い換え）\n"
         "- 「モヤモヤ」「ざわざわ」から始める書き方は使わない\n"
+        "- 「あんた」は使わない。二人称は「あなた」\n"
         "- 絵文字は使わない"
         + avoid_block
         + "\n\n出力はJSON配列のみ（文字列5要素）。説明文は付けないでください。"
@@ -406,6 +408,7 @@ def main():
         ]
         print(f"Claude APIで文章を生成中...（生成テーマ: {gen_theme}）")
         post_text = generate_post(gen_theme, slot_index=slot_index)
+    post_text = post_text.replace("あんた", "あなた")
     print(f"\n--- 投稿文 ---\n{post_text}\n------------------------\n")
 
     print("Threadsコンテナを作成中...")
